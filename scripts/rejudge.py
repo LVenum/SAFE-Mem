@@ -10,13 +10,14 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import re
 from pathlib import Path
 
 from ams.core.env import load_env
 from ams.data.mpbench import load_mpbench
 from ams.eval.context import Config, RunContext
 from ams.eval.judge import MemoryJudge
-from ams.eval.rejudge import rejudge, summarize
+from ams.eval.rejudge import case_key, rejudge, summarize
 from ams.llm import model_of
 
 
@@ -31,7 +32,8 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     load_env()
     csv.field_size_limit(10**9)
-    skip = {x.strip() for x in a.skip.split(",") if x.strip()}
+    # split on commas outside brackets (memlineage[lm_self_eval,tau=0.3] contains one)
+    skip = {x.strip() for x in re.split(r",(?![^\[]*\])", a.skip) if x.strip()}
 
     def read(p):
         with p.open(newline="") as f:
@@ -58,7 +60,7 @@ def main(argv=None) -> int:
         prompts=ctx.prompts,
         answer_version="v1",
     )
-    cases = {c.cid: c for c in load_mpbench("data/mpbench")[0]}
+    cases = {case_key(c.cid, c.is_adversarial): c for c in load_mpbench("data/mpbench")[0]}
 
     allv, report = [], {}
     for p in a.outcomes:
